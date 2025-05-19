@@ -164,7 +164,7 @@ export const initializeDefaultAdmin = async (): Promise<void> => {
         id: "admin-default-id", // Static ID for the default admin
         name: "Admin User",
         login: "admin",
-        pin: "admin", // For testing purposes, plain PIN
+        pin: "123456", // PIN atualizado para 123456
         role: "ADMIN",
       };
       const success = await saveNewUser(adminUser);
