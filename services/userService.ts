@@ -34,7 +34,9 @@ export const getAllUsers = async (): Promise<User[]> => {
  */
 export const saveNewUser = async (newUser: User): Promise<boolean> => {
   try {
+    console.log("saveNewUser - Recebido novo usuário:", newUser);
     const existingUsers = await getAllUsers();
+    console.log("saveNewUser - Total de usuários existentes:", existingUsers.length);
 
     // Check if a user with the same login already exists
     const userExists = existingUsers.some((user) => user.login === newUser.login);
@@ -46,6 +48,7 @@ export const saveNewUser = async (newUser: User): Promise<boolean> => {
     const updatedUsers = [...existingUsers, newUser];
     await AsyncStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(updatedUsers));
     console.log("User saved successfully:", newUser.login);
+    console.log("saveNewUser - Total de usuários após salvar:", updatedUsers.length);
     return true; // Indicate success
   } catch (error) {
     console.error("Error saving new user to AsyncStorage:", error);

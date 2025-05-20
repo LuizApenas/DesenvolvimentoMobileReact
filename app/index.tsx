@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router"; // Import useRouter and
 import { useCallback, useEffect, useState } from "react";
 import { Alert, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import FishLogo from "../assets/images/fish-logo.svg"; // Import the SVG logo
+import { initializeExampleMenuData } from "../services/menuService"; // Import a função de inicialização do cardápio
 import { getUserByLoginAndPin, initializeDefaultAdmin } from "../services/userService"; // Import a função de inicialização
 
 export default function Page() {
@@ -15,6 +16,8 @@ export default function Page() {
       try {
         // Initialize default admin user
         await initializeDefaultAdmin();
+        // Initialize example menu data
+        await initializeExampleMenuData();
       } catch (e) {
         console.warn("Error during app preparation:", e);
       }

@@ -1,7 +1,18 @@
 import { FontAwesome5, MaterialIcons } from "@expo/vector-icons"; // For icons
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { Alert, FlatList, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import React, { useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import Modal from "react-native-modal";
 import { getAllUsers, saveNewUser, User } from "../services/userService"; // Corrected path
 
@@ -15,159 +26,267 @@ const EMPLOYEE_ROLES = [
 ];
 
 export default function EmployeesScreen() {
-  const router = useRouter();
-  const params = useLocalSearchParams<{ userRole?: string }>(); // Get userRole
+  const params = useLocalSearchParams<{ userRole?: string }>();
   const currentUserRole = params.userRole;
 
+  // Estados para controle de dados e interface
   const [users, setUsers] = useState<User[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isModalVisible, setModalVisible] = useState(false);
+  const [modalMode, setModalMode] = useState<"add" | "success">("add");
+
+  // Estados do formulário
   const [newUserName, setNewUserName] = useState("");
   const [selectedRole, setSelectedRole] = useState(EMPLOYEE_ROLES[0].value);
-  const [isSuccessModalVisible, setSuccessModalVisible] = useState(false);
-  const [generatedCredentials, setGeneratedCredentials] = useState({ login: "", pin: "" });
+  const [newUserCredentials, setNewUserCredentials] = useState({ login: "", pin: "" });
 
-  const fetchUsers = async () => {
-    const fetchedUsers = await getAllUsers();
-    setUsers(fetchedUsers);
+  // Função para carregar usuários do AsyncStorage
+  const loadUsers = async () => {
+    try {
+      setIsLoading(true);
+      const loadedUsers = await getAllUsers();
+      setUsers(loadedUsers);
+    } catch (error) {
+      console.error("Error loading users:", error);
+      Alert.alert("Erro", "Não foi possível carregar a lista de funcionários.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  // Fetch users when the screen comes into focus
+  // Carregar dados ao abrir a tela
   useFocusEffect(
     useCallback(() => {
-      fetchUsers();
+      loadUsers();
     }, [])
   );
 
+  // Funções de geração de login e PIN
   const generateLogin = () => {
     const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let result = "";
     for (let i = 0; i < 4; i++) {
       result += letters.charAt(Math.floor(Math.random() * letters.length));
     }
-    result += Math.floor(10 + Math.random() * 90); // 2 numbers
+    result += Math.floor(10 + Math.random() * 90);
     return result;
   };
 
   const generatePin = () => {
-    return Math.floor(100000 + Math.random() * 900000).toString(); // 6 numbers
+    return Math.floor(100000 + Math.random() * 900000).toString();
   };
 
-  const handleAddEmployee = async () => {
+  // Abrir modal para adicionar novo funcionário
+  const handleOpenAddModal = () => {
+    setModalMode("add");
+    setModalVisible(true);
+  };
+
+  // Função para salvar novo funcionário
+  const handleSaveEmployee = async () => {
     if (!newUserName.trim()) {
       Alert.alert("Erro", "O nome do funcionário é obrigatório.");
       return;
     }
 
-    const newUser: User = {
-      id: Date.now().toString(), // Simple unique ID
-      name: newUserName.trim(),
-      login: generateLogin(),
-      pin: generatePin(),
-      role: selectedRole,
-    };
+    try {
+      const login = generateLogin();
+      const pin = generatePin();
 
-    const success = await saveNewUser(newUser);
-    if (success) {
-      setGeneratedCredentials({ login: newUser.login, pin: newUser.pin });
-      setModalVisible(false);
-      setSuccessModalVisible(true); // Open success modal
-      setNewUserName("");
-      setSelectedRole(EMPLOYEE_ROLES[0].value);
-    } else {
-      Alert.alert(
-        "Erro",
-        "Não foi possível adicionar o funcionário. O login gerado pode já existir ou ocorreu outro erro."
-      );
+      const newUser: User = {
+        id: Date.now().toString(),
+        name: newUserName.trim(),
+        login: login,
+        pin: pin,
+        role: selectedRole,
+      };
+
+      console.log("Tentando salvar usuário:", newUser);
+      const success = await saveNewUser(newUser);
+
+      if (success) {
+        // Atualiza lista e prepara credenciais para exibição
+        setUsers((prevUsers) => [...prevUsers, newUser]);
+        setNewUserCredentials({ login, pin });
+
+        console.log("Usuário salvo com sucesso. Alterando para modo de sucesso.");
+
+        // Para evitar problemas no iOS, usamos setTimeout para garantir que a mudança de estado ocorra no próximo ciclo
+        setTimeout(() => {
+          setModalMode("success");
+          console.log("Modal mode atualizado para:", "success");
+        }, 100);
+      } else {
+        Alert.alert("Erro", "Não foi possível adicionar o funcionário. O login gerado pode já existir.");
+      }
+    } catch (error) {
+      console.error("Error adding employee:", error);
+      Alert.alert("Erro", "Ocorreu um erro ao adicionar o funcionário.");
     }
   };
 
-  const closeSuccessModalAndRefresh = () => {
-    setSuccessModalVisible(false);
-    fetchUsers(); // Refresh list after closing success modal
+  // Reset do formulário e fechar modal
+  const handleCloseModal = () => {
+    console.log("Fechando modal. Modo atual:", modalMode);
+
+    // Primeiro fechamos o modal
+    setModalVisible(false);
+
+    // Então resetamos os valores após um pequeno delay
+    setTimeout(() => {
+      setNewUserName("");
+      setSelectedRole(EMPLOYEE_ROLES[0].value);
+      setModalMode("add");
+      console.log("Modal resetado para modo:", "add");
+    }, 300);
   };
 
-  const renderUserItem = ({ item }: { item: User }) => (
-    <View style={styles.userItemContainer}>
-      <FontAwesome5 name="user-circle" size={36} color="#B0BEC5" style={styles.profileIcon} />
-      <View style={styles.userInfo}>
-        <Text style={styles.userName}>{item.name}</Text>
-        <Text style={styles.userDetails}>Login: {item.login}</Text>
+  // Handler específico para o botão OK da tela de sucesso
+  const handleSuccessOk = () => {
+    console.log("Botão OK pressionado. Fechando modal.");
+    handleCloseModal();
+  };
+
+  // Renderização de um item de usuário
+  const renderEmployeeItem = ({ item }: { item: User }) => (
+    <View style={styles.employeeCard}>
+      <FontAwesome5 name="user-circle" size={36} color="#23395D" style={styles.profileIcon} />
+      <View style={styles.employeeInfo}>
+        <Text style={styles.employeeName}>{item.name}</Text>
+        <View style={styles.employeeDetails}>
+          <Text style={styles.detailLabel}>Login:</Text>
+          <Text style={styles.detailValue}>{item.login}</Text>
+        </View>
         {(currentUserRole === "ADMIN" || currentUserRole === "gerente") && (
-          <Text style={styles.userDetails}>PIN: {item.pin}</Text>
+          <View style={styles.employeeDetails}>
+            <Text style={styles.detailLabel}>PIN:</Text>
+            <Text style={styles.detailValue}>{item.pin}</Text>
+          </View>
         )}
-        <Text style={styles.userDetails}>Cargo: {item.role}</Text>
+        <View style={styles.employeeDetails}>
+          <Text style={styles.detailLabel}>Cargo:</Text>
+          <Text style={styles.detailValue}>{item.role}</Text>
+        </View>
       </View>
-      {/* TODO: Add Edit/Delete buttons here */}
     </View>
   );
 
-  return (
-    <View style={styles.container}>
-      {users.length === 0 ? (
-        <Text style={styles.emptyListText}>Nenhum funcionário cadastrado.</Text>
-      ) : (
-        <FlatList
-          data={users}
-          renderItem={renderUserItem}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContentContainer}
-        />
-      )}
-
-      {/* Conditional FAB rendering */}
-      {(currentUserRole === "ADMIN" || currentUserRole === "gerente") && (
-        <TouchableOpacity style={styles.fab} onPress={() => setModalVisible(true)}>
-          <MaterialIcons name="add" size={28} color="#FFFFFF" />
-        </TouchableOpacity>
-      )}
-
-      {/* Add Employee Modal (Modified for Checkbox style role selection) */}
-      <Modal isVisible={isModalVisible} onBackdropPress={() => setModalVisible(false)} style={styles.modal}>
-        <View style={styles.modalContent}>
+  // Renderização do conteúdo do modal
+  const renderModalContent = () => {
+    console.log("Renderizando modal no modo:", modalMode);
+    if (modalMode === "add") {
+      return (
+        <>
           <Text style={styles.modalTitle}>Adicionar Novo Funcionário</Text>
           <TextInput
             style={styles.input}
             placeholder="Nome do Funcionário"
-            placeholderTextColor="#A0AEC0"
+            placeholderTextColor={Platform.OS === "ios" ? "#8A96A8" : "#A0AEC0"}
             value={newUserName}
             onChangeText={setNewUserName}
           />
           <Text style={styles.roleSelectionTitle}>Cargo:</Text>
           {EMPLOYEE_ROLES.map((role) => (
-            <TouchableOpacity
-              key={role.value}
-              style={styles.checkboxContainer}
-              onPress={() => setSelectedRole(role.value)}
-            >
-              <MaterialIcons
-                name={selectedRole === role.value ? "check-box" : "check-box-outline-blank"}
-                size={24}
-                color="#23395D"
-              />
-              <Text style={styles.checkboxLabel}>{role.label}</Text>
+            <TouchableOpacity key={role.value} style={styles.roleOption} onPress={() => setSelectedRole(role.value)}>
+              <View style={styles.radioContainer}>
+                <View style={[styles.radioOuter, selectedRole === role.value && styles.radioOuterSelected]}>
+                  {selectedRole === role.value && <View style={styles.radioInner} />}
+                </View>
+                <Text style={styles.roleLabel}>{role.label}</Text>
+              </View>
             </TouchableOpacity>
           ))}
-          <TouchableOpacity style={styles.addButtonModal} onPress={handleAddEmployee}>
-            <Text style={styles.addButtonModalText}>Salvar Funcionário</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.cancelButtonModal} onPress={() => setModalVisible(false)}>
-            <Text style={styles.cancelButtonModalText}>Cancelar</Text>
-          </TouchableOpacity>
-        </View>
-      </Modal>
+          <View style={styles.buttonContainer}>
+            <TouchableOpacity style={[styles.button, styles.cancelButton]} onPress={handleCloseModal}>
+              <Text style={styles.cancelButtonText}>Cancelar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.button, styles.saveButton]} onPress={handleSaveEmployee}>
+              <Text style={styles.saveButtonText}>Salvar</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      );
+    } else {
+      return (
+        <>
+          <View style={styles.successHeader}>
+            <MaterialIcons name="check-circle" size={48} color="#27AE60" />
+            <Text style={styles.successTitle}>Funcionário Adicionado!</Text>
+          </View>
 
-      {/* Success Modal */}
-      <Modal isVisible={isSuccessModalVisible} onBackdropPress={closeSuccessModalAndRefresh} style={styles.modal}>
-        <View style={styles.modalContent}>
-          <Text style={styles.modalTitle}>Funcionário Criado!</Text>
-          <Text style={styles.credentialsText}>Login: {generatedCredentials.login}</Text>
-          <Text style={styles.credentialsText}>PIN: {generatedCredentials.pin}</Text>
-          {/* TODO: Add copy to clipboard buttons */}
-          <TouchableOpacity style={styles.okButtonModal} onPress={closeSuccessModalAndRefresh}>
-            <Text style={styles.okButtonModalText}>OK</Text>
+          <Text style={styles.successMessage}>
+            O funcionário foi cadastrado com sucesso. Anote as credenciais de acesso:
+          </Text>
+
+          <View style={styles.credentialsContainer}>
+            <View style={styles.credentialRow}>
+              <Text style={styles.credentialLabel}>Login:</Text>
+              <Text style={styles.credentialValue}>{newUserCredentials.login}</Text>
+            </View>
+            <View style={styles.credentialRow}>
+              <Text style={styles.credentialLabel}>PIN:</Text>
+              <Text style={styles.credentialValue}>{newUserCredentials.pin}</Text>
+            </View>
+          </View>
+
+          <TouchableOpacity style={styles.okButton} onPress={handleSuccessOk}>
+            <Text style={styles.okButtonText}>OK</Text>
           </TouchableOpacity>
+        </>
+      );
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#23395D" />
         </View>
-      </Modal>
+      ) : (
+        <>
+          {users.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyText}>Nenhum funcionário cadastrado.</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={users}
+              renderItem={renderEmployeeItem}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.listContent}
+            />
+          )}
+
+          {/* Botão de adicionar no canto inferior direito */}
+          {(currentUserRole === "ADMIN" || currentUserRole === "gerente") && (
+            <TouchableOpacity style={styles.addButton} onPress={handleOpenAddModal}>
+              <MaterialIcons name="add" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+          )}
+
+          {/* Modal unificado para adicionar funcionário e mostrar sucesso */}
+          <Modal
+            isVisible={isModalVisible}
+            onBackdropPress={handleCloseModal}
+            onBackButtonPress={handleCloseModal}
+            avoidKeyboard
+            style={styles.modal}
+            backdropTransitionOutTiming={0}
+            useNativeDriver={true}
+            animationInTiming={300}
+            animationOutTiming={300}
+            hideModalContentWhileAnimating={true}
+          >
+            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.keyboardView}>
+              <View style={styles.modalContent}>
+                <View style={styles.dragIndicator} />
+                {renderModalContent()}
+              </View>
+            </KeyboardAvoidingView>
+          </Modal>
+        </>
+      )}
     </View>
   );
 }
@@ -175,79 +294,108 @@ export default function EmployeesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F6F8FB", // Gelo
+    backgroundColor: "#F6F8FB",
   },
-  listContentContainer: {
-    padding: 20,
-    paddingBottom: 80, // Ensure space for FAB
+  loadingContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  userItemContainer: {
-    flexDirection: "row", // Added to align icon and info horizontally
-    alignItems: "center", // Center items vertically
-    backgroundColor: "#FFFFFF",
-    padding: 15,
-    borderRadius: 8,
-    marginBottom: 15,
-    borderColor: "#E0E0E0",
-    borderWidth: 1,
+  emptyContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  emptyText: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 16,
+    color: "#636E7E",
+    textAlign: "center",
+  },
+  listContent: {
+    padding: 16,
+    paddingBottom: 100,
+  },
+  employeeCard: {
+    flexDirection: "row",
+    backgroundColor: "white",
+    borderRadius: 12,
+    marginBottom: 16,
+    padding: 16,
+    elevation: 2,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
-    elevation: 2,
   },
   profileIcon: {
-    marginRight: 15, // Space between icon and user info
+    marginRight: 16,
   },
-  userInfo: {
-    flex: 1, // Allow userInfo to take remaining space
+  employeeInfo: {
+    flex: 1,
   },
-  userName: {
+  employeeName: {
     fontSize: 18,
     fontFamily: "Inter_700Bold",
     color: "#23395D",
-    marginBottom: 5,
+    marginBottom: 10,
   },
-  userDetails: {
+  employeeDetails: {
+    flexDirection: "row",
+    marginBottom: 4,
+    alignItems: "center",
+  },
+  detailLabel: {
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+    color: "#636E7E",
+    width: 60,
+  },
+  detailValue: {
     fontSize: 14,
     fontFamily: "Inter_400Regular",
-    color: "#38434D",
-    marginBottom: 2,
+    color: "#23395D",
   },
-  emptyListText: {
-    textAlign: "center",
-    marginTop: 50,
-    fontSize: 16,
-    fontFamily: "Inter_400Regular",
-    color: "#38434D",
-  },
-  fab: {
+  addButton: {
     position: "absolute",
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: "#27AE60", // Verde para adicionar
+    bottom: 24,
+    right: 24,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#4CAF50",
     alignItems: "center",
     justifyContent: "center",
-    right: 30,
-    bottom: 30,
-    elevation: 8, // For Android shadow
-    shadowColor: "#000", // For iOS shadow
-    shadowRadius: 5,
-    shadowOpacity: 0.3,
-    shadowOffset: { height: 2, width: 0 },
+    elevation: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    zIndex: 10,
   },
   modal: {
-    justifyContent: "center", // Center modal vertically
-    margin: 0, // Remove default margins
-    // alignItems: "center", // Optional: center horizontally if modalContent width is not 100%
+    justifyContent: "flex-end",
+    margin: 0,
+  },
+  keyboardView: {
+    flex: 1,
+    justifyContent: "flex-end",
   },
   modalContent: {
     backgroundColor: "white",
-    padding: 25,
-    borderRadius: 12,
-    marginHorizontal: 20, // Add some horizontal margin for the modal itself
-    // width: "90%", // If you want to control width explicitly
+    padding: 22,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: "90%",
+  },
+  dragIndicator: {
+    width: 60,
+    height: 5,
+    backgroundColor: "#E0E0E0",
+    borderRadius: 3,
+    alignSelf: "center",
+    marginBottom: 16,
   },
   modalTitle: {
     fontSize: 20,
@@ -257,75 +405,144 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   input: {
-    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#23395D",
+    borderColor: "#E1E1E1",
     borderRadius: 8,
-    paddingHorizontal: 15,
-    paddingVertical: Platform.OS === "ios" ? 15 : 12, // iOS needs a bit more padding for height
+    padding: 12,
     fontSize: 16,
     fontFamily: "Inter_400Regular",
-    color: "#23395D",
-    marginBottom: 15, // Adjusted margin
-    minHeight: 50, // Ensure good height
+    backgroundColor: "#FAFAFA",
+    color: "#333",
+    marginBottom: 20,
   },
   roleSelectionTitle: {
     fontSize: 16,
     fontFamily: "Inter_700Bold",
     color: "#23395D",
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  checkboxContainer: {
+  roleOption: {
+    marginBottom: 12,
+  },
+  radioContainer: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 15,
-    paddingVertical: 5, // Add some padding for better touch area
   },
-  checkboxLabel: {
-    marginLeft: 10,
+  radioOuter: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: "#23395D",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+  },
+  radioOuterSelected: {
+    borderColor: "#23395D",
+  },
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#23395D",
+  },
+  roleLabel: {
     fontSize: 16,
     fontFamily: "Inter_400Regular",
     color: "#23395D",
   },
-  addButtonModal: {
-    backgroundColor: "#27AE60", // Verde
-    paddingVertical: 15,
-    borderRadius: 8,
-    alignItems: "center",
-    marginBottom: 10,
-    marginTop: 10, // Added margin top
+  buttonContainer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 20,
   },
-  addButtonModalText: {
+  button: {
+    borderRadius: 8,
+    padding: 14,
+    flex: 1,
+    marginHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelButton: {
+    backgroundColor: "#F6F8FB",
+    borderWidth: 1,
+    borderColor: "#E1E1E1",
+  },
+  saveButton: {
+    backgroundColor: "#23395D",
+  },
+  cancelButtonText: {
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
+    color: "#23395D",
+  },
+  saveButtonText: {
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
     color: "#FFFFFF",
-    fontSize: 16,
-    fontFamily: "Inter_700Bold",
   },
-  cancelButtonModal: {
-    backgroundColor: "#E0E0E0", // Light gray for cancel
-    paddingVertical: 15,
-    borderRadius: 8,
+  // Estilos para o sucesso
+  successHeader: {
     alignItems: "center",
+    marginBottom: 16,
   },
-  cancelButtonModalText: {
-    color: "#38434D",
-    fontSize: 16,
+  successTitle: {
+    fontSize: 20,
     fontFamily: "Inter_700Bold",
-  },
-  credentialsText: {
-    fontSize: 16,
-    fontFamily: "Inter_400Regular",
-    color: "#23395D",
-    marginBottom: 10,
+    color: "#27AE60",
+    marginTop: 12,
     textAlign: "center",
   },
-  okButtonModal: {
-    backgroundColor: "#23395D", // Azul Marinho for OK button
-    paddingVertical: 15,
+  successMessage: {
+    fontSize: 16,
+    fontFamily: "Inter_400Regular",
+    color: "#636E7E",
+    textAlign: "center",
+    marginBottom: 20,
+    lineHeight: 22,
+  },
+  credentialsContainer: {
+    backgroundColor: "#F6F8FB",
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: "#E1E1E1",
+  },
+  credentialRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  credentialLabel: {
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
+    color: "#23395D",
+  },
+  credentialValue: {
+    fontSize: 16,
+    fontFamily: "Inter_400Regular",
+    color: "#23395D",
+    backgroundColor: "#FFFFFF",
+    padding: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "#E1E1E1",
+    minWidth: 120,
+    textAlign: "center",
+  },
+  okButton: {
+    backgroundColor: "#27AE60",
+    paddingVertical: 14,
     borderRadius: 8,
     alignItems: "center",
-    marginTop: 20, // Space above OK button
+    justifyContent: "center",
+    minHeight: 48,
   },
-  okButtonModalText: {
+  okButtonText: {
     color: "#FFFFFF",
     fontSize: 16,
     fontFamily: "Inter_700Bold",
