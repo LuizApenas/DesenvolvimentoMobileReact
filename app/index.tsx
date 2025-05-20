@@ -1,6 +1,19 @@
 import { useFocusEffect, useRouter } from "expo-router"; // Import useRouter and useFocusEffect for navigation
 import { useCallback, useEffect, useState } from "react";
-import { Alert, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import {
+  Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
 import FishLogo from "../assets/images/fish-logo.svg"; // Import the SVG logo
 import { initializeExampleMenuData } from "../services/menuService"; // Import a função de inicialização do cardápio
 import { getUserByLoginAndPin, initializeDefaultAdmin } from "../services/userService"; // Import a função de inicialização
@@ -40,6 +53,9 @@ export default function Page() {
   );
 
   const handleLogin = async () => {
+    // Fechar o teclado quando o usuário clica no botão de login
+    Keyboard.dismiss();
+
     if (!login.trim() || !pin.trim()) {
       setLoginError("Usuário e PIN são obrigatórios.");
       return;
@@ -65,56 +81,76 @@ export default function Page() {
     }
   };
 
+  // Função para fechar o teclado ao tocar fora dos inputs
+  const dismissKeyboard = () => {
+    Keyboard.dismiss();
+  };
+
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
-      <FishLogo width={100} height={100} fill="#23395D" style={styles.logo} />
-      <Text style={styles.title}>Peixaria do Luiz</Text>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.keyboardAvoidContainer}>
+      <TouchableWithoutFeedback onPress={dismissKeyboard}>
+        <ScrollView contentContainerStyle={styles.scrollContainer} keyboardShouldPersistTaps="handled">
+          <View style={styles.container}>
+            <StatusBar barStyle="dark-content" />
+            <FishLogo width={100} height={100} fill="#23395D" style={styles.logo} />
+            <Text style={styles.title}>Peixaria do Luiz</Text>
 
-      <View style={styles.inputContainer}>
-        <TextInput
-          style={styles.input}
-          placeholder="Usuário (login)"
-          placeholderTextColor="#A0AEC0"
-          value={login}
-          onChangeText={setLogin}
-          autoCapitalize="none"
-        />
-        {/* Display error message for this input if loginError is for username specifically */}
-        {/* For now, a general login error is shown below the button */}
-      </View>
+            <View style={styles.inputContainer}>
+              <TextInput
+                style={styles.input}
+                placeholder="Usuário (login)"
+                placeholderTextColor={Platform.OS === "ios" ? "#8A96A8" : "#A0AEC0"}
+                value={login}
+                onChangeText={setLogin}
+                autoCapitalize="none"
+                returnKeyType="next"
+              />
+            </View>
 
-      <View style={styles.inputContainer}>
-        <TextInput
-          style={styles.input}
-          placeholder="PIN"
-          placeholderTextColor="#A0AEC0"
-          secureTextEntry
-          value={pin}
-          onChangeText={setPin}
-          keyboardType="numeric"
-        />
-        {/* Display error message for this input if loginError is for PIN specifically */}
-      </View>
+            <View style={styles.inputContainer}>
+              <TextInput
+                style={styles.input}
+                placeholder="PIN"
+                placeholderTextColor={Platform.OS === "ios" ? "#8A96A8" : "#A0AEC0"}
+                secureTextEntry
+                value={pin}
+                onChangeText={setPin}
+                keyboardType="numeric"
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
+              />
+            </View>
 
-      {loginError ? <Text style={styles.errorTextGlobal}>{loginError}</Text> : null}
+            {loginError ? <Text style={styles.errorTextGlobal}>{loginError}</Text> : null}
 
-      <TouchableOpacity style={styles.loginButton} onPress={handleLogin}>
-        <Text style={styles.loginButtonText}>Entrar</Text>
-      </TouchableOpacity>
+            <TouchableOpacity style={styles.loginButton} onPress={handleLogin}>
+              <Text style={styles.loginButtonText}>Entrar</Text>
+            </TouchableOpacity>
 
-      <Text style={styles.registerText}>Precisa cadastrar? Fale com o gerente.</Text>
-    </View>
+            <Text style={styles.registerText}>Precisa cadastrar? Fale com o gerente.</Text>
+          </View>
+        </ScrollView>
+      </TouchableWithoutFeedback>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  keyboardAvoidContainer: {
+    flex: 1,
+    backgroundColor: "#F6F8FB", // Gelo
+  },
+  scrollContainer: {
+    flexGrow: 1,
+    justifyContent: "center",
+  },
   container: {
     flex: 1,
     backgroundColor: "#F6F8FB", // Gelo
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
+    paddingBottom: Platform.OS === "ios" ? 40 : 24, // Adicional de espaço inferior para iOS
   },
   logo: {
     marginBottom: 20,
@@ -123,6 +159,7 @@ const styles = StyleSheet.create({
     fontSize: 32,
     color: "#23395D",
     marginBottom: 40,
+    fontFamily: "Inter_700Bold",
   },
   inputContainer: {
     width: "80%", // Ensure inputs are not too wide
@@ -134,28 +171,33 @@ const styles = StyleSheet.create({
     borderColor: "#23395D",
     borderRadius: 8,
     paddingHorizontal: 15,
-    paddingVertical: 12,
+    paddingVertical: Platform.OS === "ios" ? 15 : 12, // Ajuste para iOS
     fontSize: 16,
+    fontFamily: "Inter_400Regular",
     color: "#23395D",
     width: "100%",
   },
   loginButton: {
     backgroundColor: "#27AE60", // Verde
     paddingHorizontal: 30,
-    paddingVertical: 15,
+    paddingVertical: Platform.OS === "ios" ? 16 : 15, // Ajuste para iOS
     borderRadius: 8,
-    marginTop: 10, // Adjusted margin to make space for global error
+    marginTop: 15, // Aumentado para dar mais espaço
     width: "80%",
     alignItems: "center",
+    justifyContent: "center", // Centralização adequada para iOS
+    minHeight: 50, // Altura mínima para melhor toque
   },
   loginButtonText: {
     color: "#FFFFFF",
     fontSize: 18,
+    fontFamily: "Inter_700Bold",
   },
   registerText: {
     color: "#23395D",
     fontSize: 14,
     marginTop: 25,
+    fontFamily: "Inter_400Regular",
   },
   errorTextGlobal: {
     fontSize: 14,
@@ -163,5 +205,6 @@ const styles = StyleSheet.create({
     marginBottom: 10, // Space before the login button
     textAlign: "center",
     width: "80%",
+    fontFamily: "Inter_400Regular",
   },
 });
