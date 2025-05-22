@@ -1,7 +1,15 @@
 import { AntDesign } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  StyleSheet,
+  Text,
+  ToastAndroid,
+  TouchableOpacity,
+  View
+} from "react-native";
 
 // Importando os componentes que criamos
 import AddItemModal from "../components/AddItemModal";
@@ -14,6 +22,7 @@ import {
   MenuItem,
   getAllCategories,
   getAllMenuItems,
+  removeMenuItem,
   saveCategory,
   saveMenuItem,
   updateMenuItem,
@@ -125,9 +134,28 @@ export default function MenuScreen() {
     setModalVisible(true);
   };
 
+  // Função para excluir item do cardápio
+  const handleDeleteMenuItem = async (itemId: string) => {
+    setIsLoading(true);
+    const success = await removeMenuItem(itemId);
+    setIsLoading(false);
+    
+    if (success) {
+      // Atualiza a lista de itens
+      await loadMenuItems();
+      ToastAndroid.show("Item excluído com sucesso!", ToastAndroid.SHORT);
+    } else {
+      ToastAndroid.show("Erro ao excluir o item", ToastAndroid.SHORT);
+    }
+  };
+
   // Renderiza um item do cardápio
   const renderMenuItem = ({ item }: { item: MenuItem }) => (
-    <MenuItemCard item={item} onEdit={() => handleEditItem(item)} />
+    <MenuItemCard 
+      item={item} 
+      onEdit={() => handleEditItem(item)} 
+      onDelete={handleDeleteMenuItem}
+    />
   );
 
   return (

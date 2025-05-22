@@ -1,16 +1,16 @@
 import { AntDesign, Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    FlatList,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { Category, MenuItem, getAllCategories, getAllMenuItems } from "../services/menuService";
 import { CreateOrderData } from "../services/orderService";
@@ -66,10 +66,13 @@ const AddOrderModal: React.FC<AddOrderModalProps> = ({ isVisible, onClose, onSav
 
   // Filtra os itens por categoria selecionada
   const filterItems = () => {
+    // Primeiro filtra apenas os itens ativos
+    const activeItems = menuItems.filter(item => item.active);
+    
     if (selectedCategoryId === null) {
-      setFilteredItems(menuItems);
+      setFilteredItems(activeItems);
     } else {
-      setFilteredItems(menuItems.filter((item) => item.categoryId === selectedCategoryId));
+      setFilteredItems(activeItems.filter((item) => item.categoryId === selectedCategoryId));
     }
   };
 

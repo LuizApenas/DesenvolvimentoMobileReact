@@ -1,7 +1,7 @@
 import { AntDesign } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Alert, FlatList, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 
 // Componentes
 import AddOrderModal from "../components/AddOrderModal";
@@ -13,15 +13,19 @@ import {
   CreateOrderData,
   Order,
   OrderItemWithDetails,
+  OrderStatus,
   createOrder,
   getAllOrders,
   getOrderWithDetails,
   updateOrderPreparedStatus,
+  updateOrderStatus,
 } from "../services/orderService";
 
 export default function OrdersScreen() {
   // Estados
   const [orders, setOrders] = useState<Order[]>([]);
+  const [filteredOrders, setFilteredOrders] = useState<Order[]>([]);
+  const [hideClosedOrders, setHideClosedOrders] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isAddModalVisible, setAddModalVisible] = useState(false);
   const [isDetailModalVisible, setDetailModalVisible] = useState(false);
@@ -37,6 +41,11 @@ export default function OrdersScreen() {
     }, [])
   );
 
+  // Filtrar pedidos quando a lista ou o filtro mudar
+  useEffect(() => {
+    filterOrders();
+  }, [orders, hideClosedOrders]);
+
   // Função para carregar todos os pedidos
   const loadOrders = async () => {
     setIsLoading(true);
@@ -51,6 +60,20 @@ export default function OrdersScreen() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // Função para filtrar pedidos conforme configuração
+  const filterOrders = () => {
+    if (hideClosedOrders) {
+      setFilteredOrders(orders.filter(order => order.status !== OrderStatus.CLOSED));
+    } else {
+      setFilteredOrders(orders);
+    }
+  };
+
+  // Toggle para ocultar/mostrar pedidos fechados
+  const toggleHideClosedOrders = (value: boolean) => {
+    setHideClosedOrders(value);
   };
 
   // Função para abrir o modal de detalhes de um pedido
@@ -90,11 +113,21 @@ export default function OrdersScreen() {
           setSelectedOrder({
             ...selectedOrder,
             isPrepared,
+            status: isPrepared ? OrderStatus.PREPARED : OrderStatus.PREPARING,
           });
         }
 
         // Atualizar a lista de pedidos
-        setOrders(orders.map((order) => (order.id === orderId ? { ...order, isPrepared } : order)));
+        const updatedOrders = orders.map((order) => 
+          order.id === orderId 
+            ? { 
+                ...order, 
+                isPrepared,
+                status: isPrepared ? OrderStatus.PREPARED : OrderStatus.PREPARING,
+              } 
+            : order
+        );
+        setOrders(updatedOrders);
       }
     } catch (error) {
       console.error("Erro ao atualizar status do pedido:", error);
@@ -119,6 +152,36 @@ export default function OrdersScreen() {
     }
   };
 
+  // Função para fechar um pedido
+  const handleCloseOrder = async (orderId: string) => {
+    try {
+      const success = await updateOrderStatus(orderId, OrderStatus.CLOSED);
+
+      if (success) {
+        // Atualizar o pedido selecionado no estado
+        if (selectedOrder && selectedOrder.id === orderId) {
+          setSelectedOrder({
+            ...selectedOrder,
+            status: OrderStatus.CLOSED,
+          });
+        }
+
+        // Atualizar a lista de pedidos
+        const updatedOrders = orders.map((order) => 
+          order.id === orderId ? { ...order, status: OrderStatus.CLOSED } : order
+        );
+        setOrders(updatedOrders);
+
+        Alert.alert("Sucesso", "Pedido fechado com sucesso!");
+      } else {
+        Alert.alert("Erro", "Não foi possível fechar o pedido.");
+      }
+    } catch (error) {
+      console.error("Erro ao fechar o pedido:", error);
+      Alert.alert("Erro", "Ocorreu um erro ao tentar fechar o pedido.");
+    }
+  };
+
   // Renderiza um item na lista de pedidos
   const renderOrderItem = ({ item }: { item: Order }) => <OrderCard order={item} onPress={handleOpenOrderDetails} />;
 
@@ -130,14 +193,29 @@ export default function OrdersScreen() {
         </View>
       ) : (
         <>
+          <View style={styles.filterContainer}>
+            <Text style={styles.filterLabel}>Ocultar pedidos fechados</Text>
+            <Switch
+              trackColor={{ false: "#D3D3D3", true: "#BDE4A8" }}
+              thumbColor={hideClosedOrders ? "#27AE60" : "#999"}
+              ios_backgroundColor="#D3D3D3"
+              onValueChange={toggleHideClosedOrders}
+              value={hideClosedOrders}
+            />
+          </View>
+
           <FlatList
-            data={orders}
+            data={filteredOrders}
             keyExtractor={(item) => item.id}
             renderItem={renderOrderItem}
             contentContainerStyle={styles.listContent}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>Nenhum pedido encontrado</Text>
+                <Text style={styles.emptyText}>
+                  {hideClosedOrders 
+                    ? "Nenhum pedido em aberto encontrado" 
+                    : "Nenhum pedido encontrado"}
+                </Text>
               </View>
             }
           />
@@ -162,6 +240,7 @@ export default function OrdersScreen() {
             items={orderItems}
             isLoading={isDetailLoading}
             onTogglePrepared={handleTogglePreparedStatus}
+            onCloseOrder={handleCloseOrder}
           />
         </>
       )}
@@ -178,6 +257,25 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+  },
+  filterContainer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginBottom: 8,
+    elevation: 1,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 1,
+  },
+  filterLabel: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: "#23395D",
   },
   listContent: {
     padding: 16,

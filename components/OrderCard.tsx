@@ -1,6 +1,10 @@
+import { FontAwesome } from '@expo/vector-icons';
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Order } from "../services/orderService";
+import { Order, OrderStatus } from "../services/orderService";
+
+// Tipos válidos para os ícones do FontAwesome
+type FontAwesomeIcon = "check-circle" | "clock-o" | "hourglass-half";
 
 interface OrderCardProps {
   order: Order;
@@ -27,18 +31,50 @@ const OrderCard: React.FC<OrderCardProps> = ({ order, onPress }) => {
     });
   };
 
+  // Obter cor e texto do status
+  const getStatusInfo = () => {
+    if (order.status === OrderStatus.CLOSED) {
+      return {
+        color: "#E74C3C",
+        text: "Fechado",
+        icon: "check-circle" as FontAwesomeIcon
+      };
+    } else if (order.isPrepared || order.status === OrderStatus.PREPARED) {
+      return {
+        color: "#27AE60",
+        text: "Preparado",
+        icon: "clock-o" as FontAwesomeIcon
+      };
+    } else {
+      return {
+        color: "#E67E22",
+        text: order.status || "Pendente",
+        icon: "hourglass-half" as FontAwesomeIcon
+      };
+    }
+  };
+
+  const statusInfo = getStatusInfo();
+
   return (
-    <TouchableOpacity style={styles.container} onPress={() => onPress(order.id)} activeOpacity={0.7}>
+    <TouchableOpacity 
+      style={[
+        styles.container, 
+        order.status === OrderStatus.CLOSED && styles.closedOrderContainer
+      ]} 
+      onPress={() => onPress(order.id)} 
+      activeOpacity={0.7}
+    >
       <View style={styles.header}>
         <View style={styles.tableContainer}>
           <Text style={styles.tableLabel}>Mesa</Text>
           <Text style={styles.tableNumber}>{order.table}</Text>
         </View>
         <View style={styles.statusContainer}>
-          <View
-            style={[styles.statusIndicator, order.isPrepared ? styles.preparedIndicator : styles.pendingIndicator]}
-          />
-          <Text style={styles.statusText}>{order.isPrepared ? "Preparado" : "Pendente"}</Text>
+          <FontAwesome name={statusInfo.icon} size={14} color={statusInfo.color} style={styles.statusIcon} />
+          <Text style={[styles.statusText, { color: statusInfo.color }]}>
+            {statusInfo.text}
+          </Text>
         </View>
       </View>
 
@@ -67,6 +103,11 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
+  closedOrderContainer: {
+    opacity: 0.85,
+    borderLeftWidth: 4,
+    borderLeftColor: "#E74C3C",
+  },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -90,22 +131,17 @@ const styles = StyleSheet.create({
   statusContainer: {
     flexDirection: "row",
     alignItems: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: "#F8F8F8",
+    borderRadius: 12,
   },
-  statusIndicator: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  statusIcon: {
     marginRight: 5,
-  },
-  pendingIndicator: {
-    backgroundColor: "#E67E22",
-  },
-  preparedIndicator: {
-    backgroundColor: "#27AE60",
   },
   statusText: {
     fontSize: 12,
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Inter_700Bold",
     color: "#555",
   },
   customerInfo: {

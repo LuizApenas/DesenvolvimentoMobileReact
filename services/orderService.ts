@@ -5,6 +5,14 @@ import { MenuItem, getAllMenuItems } from "./menuService";
 const ORDERS_STORAGE_KEY = "orders";
 const ORDER_ITEMS_STORAGE_KEY = "orderItems";
 
+// Tipos de status do pedido
+export enum OrderStatus {
+  PENDING = "pendente",
+  PREPARING = "preparando",
+  PREPARED = "preparado",
+  CLOSED = "fechado"
+}
+
 // Estrutura do pedido
 export interface Order {
   id: string;
@@ -12,6 +20,7 @@ export interface Order {
   customerName: string;
   totalPrice: number;
   isPrepared: boolean;
+  status: OrderStatus;
   createdAt: string; // ISO string
   details: string;
 }
@@ -165,6 +174,7 @@ export const createOrder = async (orderData: CreateOrderData): Promise<{ success
       customerName: orderData.customerName,
       totalPrice,
       isPrepared: false,
+      status: OrderStatus.PENDING,
       createdAt: new Date().toISOString(),
       details: orderData.details || "",
     };
@@ -195,6 +205,41 @@ export const createOrder = async (orderData: CreateOrderData): Promise<{ success
 };
 
 /**
+ * Atualiza o status de um pedido
+ * @param {string} orderId - ID do pedido
+ * @param {OrderStatus} status - Novo status do pedido
+ * @returns {Promise<boolean>} Promise com resultado da operação
+ */
+export const updateOrderStatus = async (orderId: string, status: OrderStatus): Promise<boolean> => {
+  try {
+    const orders = await getAllOrders();
+    const orderIndex = orders.findIndex((o) => o.id === orderId);
+
+    if (orderIndex === -1) {
+      console.warn(`Pedido com ID "${orderId}" não encontrado para atualização.`);
+      return false;
+    }
+
+    // Se o status for PREPARED, atualiza também o isPrepared
+    const isPrepared = status === OrderStatus.PREPARED;
+
+    // Atualiza o status do pedido
+    orders[orderIndex] = {
+      ...orders[orderIndex],
+      status,
+      isPrepared,
+    };
+
+    await AsyncStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+    console.log(`Status do pedido ${orderId} atualizado para: ${status}`);
+    return true;
+  } catch (error) {
+    console.error(`Erro ao atualizar status do pedido ${orderId}:`, error);
+    return false;
+  }
+};
+
+/**
  * Atualiza o status de preparo de um pedido
  * @param {string} orderId - ID do pedido
  * @param {boolean} isPrepared - Novo status de preparo
@@ -210,10 +255,14 @@ export const updateOrderPreparedStatus = async (orderId: string, isPrepared: boo
       return false;
     }
 
+    // Define o status com base no isPrepared
+    const status = isPrepared ? OrderStatus.PREPARED : OrderStatus.PREPARING;
+
     // Atualiza o status de preparo
     orders[orderIndex] = {
       ...orders[orderIndex],
       isPrepared,
+      status,
     };
 
     await AsyncStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));

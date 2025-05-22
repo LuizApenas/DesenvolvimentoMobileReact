@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { FontAwesome, Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
   ActivityIndicator,
@@ -9,9 +9,12 @@ import {
   Switch,
   Text,
   TouchableOpacity,
-  View,
+  View
 } from "react-native";
-import { Order, OrderItemWithDetails } from "../services/orderService";
+import { Order, OrderItemWithDetails, OrderStatus } from "../services/orderService";
+
+// Tipos válidos para os ícones do FontAwesome
+type FontAwesomeIcon = "check-circle" | "clock-o" | "refresh" | "circle-o" | "check";
 
 interface OrderDetailModalProps {
   isVisible: boolean;
@@ -20,6 +23,7 @@ interface OrderDetailModalProps {
   items: OrderItemWithDetails[];
   isLoading: boolean;
   onTogglePrepared: (orderId: string, isPrepared: boolean) => void;
+  onCloseOrder: (orderId: string) => void;
 }
 
 const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
@@ -29,6 +33,7 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   items,
   isLoading,
   onTogglePrepared,
+  onCloseOrder,
 }) => {
   // Função para formatar o valor em Reais
   const formatCurrency = (value: number) => {
@@ -71,10 +76,27 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     );
   };
 
+  const getOrderStatusColor = (status?: OrderStatus) => {
+    if (status === OrderStatus.CLOSED) return "#E74C3C";
+    if (status === OrderStatus.PREPARED) return "#27AE60";
+    if (status === OrderStatus.PREPARING) return "#F39C12";
+    return "#777";
+  };
+
+  const getOrderStatusIcon = (status?: OrderStatus): FontAwesomeIcon => {
+    if (status === OrderStatus.CLOSED) return "check-circle";
+    if (status === OrderStatus.PREPARED) return "clock-o";
+    if (status === OrderStatus.PREPARING) return "refresh";
+    return "circle-o";
+  };
+
   return (
     <Modal visible={isVisible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
-        <View style={styles.modalContainer}>
+        <View style={[
+          styles.modalContainer,
+          order?.status === OrderStatus.CLOSED && styles.closedOrderContainer
+        ]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Detalhes do Pedido</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
@@ -92,6 +114,13 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             </View>
           ) : (
             <ScrollView style={styles.modalContent}>
+              {order.status === OrderStatus.CLOSED && (
+                <View style={styles.closedBanner}>
+                  <FontAwesome name="check-circle" size={20} color="#FFFFFF" />
+                  <Text style={styles.closedBannerText}>Pedido Fechado</Text>
+                </View>
+              )}
+              
               <View style={styles.orderInfoSection}>
                 <Text style={styles.sectionTitle}>Informações</Text>
                 <View style={styles.orderInfoRow}>
@@ -111,6 +140,23 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   <Text style={styles.orderInfoValue}>{formatCurrency(order.totalPrice)}</Text>
                 </View>
                 <View style={styles.orderInfoRow}>
+                  <Text style={styles.orderInfoLabel}>Status:</Text>
+                  <View style={styles.statusDisplay}>
+                    <FontAwesome 
+                      name={getOrderStatusIcon(order.status)} 
+                      size={14} 
+                      color={getOrderStatusColor(order.status)}
+                      style={styles.statusIcon} 
+                    />
+                    <Text style={[
+                      styles.orderInfoValue, 
+                      { color: getOrderStatusColor(order.status) }
+                    ]}>
+                      {order.status || (order.isPrepared ? OrderStatus.PREPARED : OrderStatus.PENDING)}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.orderInfoRow}>
                   <Text style={styles.orderInfoLabel}>Preparado:</Text>
                   <Switch
                     trackColor={{ false: "#D3D3D3", true: "#BDE4A8" }}
@@ -118,6 +164,7 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     ios_backgroundColor="#D3D3D3"
                     onValueChange={(value) => onTogglePrepared(order.id, value)}
                     value={order.isPrepared}
+                    disabled={order.status === OrderStatus.CLOSED}
                   />
                 </View>
               </View>
@@ -139,6 +186,16 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   ListEmptyComponent={<Text style={styles.emptyText}>Nenhum item encontrado</Text>}
                 />
               </View>
+
+              {order.status === OrderStatus.PREPARED && (
+                <TouchableOpacity 
+                  style={styles.closeOrderButton}
+                  onPress={() => onCloseOrder(order.id)}
+                >
+                  <FontAwesome name="check" size={16} color="#FFFFFF" style={styles.buttonIcon} />
+                  <Text style={styles.closeOrderButtonText}>Fechar Pedido</Text>
+                </TouchableOpacity>
+              )}
             </ScrollView>
           )}
         </View>
@@ -280,9 +337,63 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 14,
     fontFamily: "Inter_400Regular",
-    color: "#888",
+    color: "#636E7E",
+    paddingVertical: 8,
     textAlign: "center",
-    padding: 20,
+  },
+  closedOrderContainer: {
+    borderLeftWidth: 4,
+    borderLeftColor: "#E74C3C",
+  },
+  closedBanner: {
+    backgroundColor: "#E74C3C",
+    padding: 12,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 4,
+    marginBottom: 16,
+  },
+  closedBannerText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
+    marginLeft: 8,
+  },
+  statusDisplay: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F8F8F8",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  statusIcon: {
+    marginRight: 6,
+  },
+  buttonIcon: {
+    marginRight: 8,
+  },
+  closeOrderButton: {
+    backgroundColor: "#4CAF50",
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    marginVertical: 20,
+    marginHorizontal: 16,
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 1.5,
+    flexDirection: "row",
+  },
+  closeOrderButtonText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
   },
 });
 
